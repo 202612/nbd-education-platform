@@ -236,6 +236,10 @@ export function AuthHero() {
   // cropped) instead of text burned into the video's pixels.
   const videoRef = useRef(null);
   const [captionIndex, setCaptionIndex] = useState(0);
+  // Once the video plays through once, the hero reverts to the normal
+  // static logo/headline header instead of looping forever.
+  const [videoDone, setVideoDone] = useState(false);
+  const showStatic = !introDone || videoDone;
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
@@ -333,37 +337,39 @@ export function AuthHero() {
           backgroundSize: `${bgWidthPct}%`,
           backgroundPosition: `${settings.background_position_x ?? 50}% ${settings.background_position_y ?? 50}%`,
           backgroundRepeat: "no-repeat",
-          opacity: bgReady && !introDone ? 1 : 0,
+          opacity: bgReady && showStatic ? 1 : 0,
           transition: "opacity 800ms ease",
         }}
       />
       {/* Translucent white wash over whatever photo the admin's uploaded —
           keeps the photo visible but legible, matching the light look of
           the rest of the site rather than a dark scrim. Fades out with the
-          photo once the promo video takes over. */}
+          photo once the promo video takes over, and back in once the video
+          has played through. */}
       <div
         style={{
           position: "absolute", inset: 0,
           background: "linear-gradient(125deg, rgba(255,255,255,0.72) 0%, rgba(255,255,255,0.55) 100%)",
-          opacity: introDone ? 0 : 1,
+          opacity: showStatic ? 1 : 0,
           transition: "opacity 800ms ease",
         }}
       />
 
       {/* Real promo video, cut from Chloe's own screen recording — fades
           in once the logo/headline have floated off, replacing the static
-          photo as the hero's content. */}
+          photo as the hero's content, then hands back to the static header
+          once it's played through once. */}
       <video
         ref={videoRef}
         src="/hero-video/promo.mp4"
         autoPlay
         muted
-        loop
         playsInline
+        onEnded={() => setVideoDone(true)}
         style={{
           position: "absolute", inset: 0,
           width: "100%", height: "100%", objectFit: "cover",
-          opacity: introDone ? 1 : 0,
+          opacity: showStatic ? 0 : 1,
           transition: "opacity 900ms ease",
         }}
       />
@@ -375,7 +381,7 @@ export function AuthHero() {
         style={{
           position: "absolute", inset: "auto 0 0 0", height: "42%",
           background: "linear-gradient(0deg, rgba(32,27,21,0.82) 0%, rgba(32,27,21,0) 100%)",
-          opacity: introDone ? 1 : 0,
+          opacity: showStatic ? 0 : 1,
           transition: "opacity 900ms ease",
           pointerEvents: "none",
         }}
@@ -384,7 +390,7 @@ export function AuthHero() {
         style={{
           position: "absolute", left: 0, right: 0, bottom: "clamp(18px, 4vw, 40px)",
           padding: "0 clamp(20px, 5vw, 56px)",
-          opacity: introDone ? 1 : 0,
+          opacity: showStatic ? 0 : 1,
           transition: "opacity 900ms ease",
           textAlign: "center",
         }}
@@ -409,7 +415,7 @@ export function AuthHero() {
         ))}
       </div>
 
-      {!introDone && brandLogos.map((b) => (
+      {showStatic && brandLogos.map((b) => (
         <img
           key={b.id}
           src={b.logo_url}
@@ -423,7 +429,7 @@ export function AuthHero() {
             height: `${b.hero_size || 44}px`,
             maxWidth: 130,
             objectFit: "contain",
-            opacity: introDone ? 0 : 1,
+            opacity: showStatic ? 1 : 0,
             transition: "opacity 600ms ease",
           }}
         />
@@ -434,10 +440,10 @@ export function AuthHero() {
           position: "absolute",
           left: `${settings.content_x ?? 50}%`,
           top: `${settings.content_y ?? 50}%`,
-          transform: introDone ? "translate(-50%, -340%)" : "translate(-50%, -50%)",
-          opacity: introDone ? 0 : 1,
+          transform: showStatic ? "translate(-50%, -50%)" : "translate(-50%, -340%)",
+          opacity: showStatic ? 1 : 0,
           transition: "transform 900ms cubic-bezier(.4,0,.2,1), opacity 700ms ease",
-          pointerEvents: introDone ? "none" : "auto",
+          pointerEvents: showStatic ? "auto" : "none",
           width: "clamp(300px, 68vw, 620px)",
           textAlign: "center",
           zIndex: 2,
