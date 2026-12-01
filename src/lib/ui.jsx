@@ -193,7 +193,23 @@ export function useSiteSettings() {
 
 // Fixed stage height so brand-logo x/y percentages line up between this
 // component and the drag-and-drop preview in Admin → Design.
-export const HERO_STAGE_HEIGHT = "clamp(420px, 46vw, 520px)";
+export const HERO_STAGE_HEIGHT = "clamp(220px, 56vw, 480px)";
+
+// The promo video's own beats, in the order they play — paired with plain-
+// English copy in the site's own voice (eyebrow + headline, same pairing
+// used throughout the brochure and the rest of this hero) rather than text
+// burned into the video itself, so it reflows cleanly at any screen size.
+// `start`/`end` are seconds into the looping video file.
+const PROMO_CAPTIONS = [
+  { start: 0, end: 2.0, eyebrow: "GETTING STARTED", title: "Request your training access" },
+  { start: 2.0, end: 4.2, eyebrow: "YOUR BRANDS", title: "See every brand you stock" },
+  { start: 4.2, end: 6.7, eyebrow: "LEARN YOUR WAY", title: "Train anytime, at your own pace" },
+  { start: 6.7, end: 9.2, eyebrow: "STAY ON TRACK", title: "Add it to your calendar" },
+  { start: 9.2, end: 11.7, eyebrow: "GROW YOUR TEAM", title: "Add your team members" },
+  { start: 11.7, end: 14.2, eyebrow: "STAY INFORMED", title: "Track their progress" },
+  { start: 14.2, end: 16.7, eyebrow: "KEEP THEM MOVING", title: "Assign them brand training" },
+  { start: 16.7, end: 19.7, eyebrow: "GO FURTHER", title: "Continue your education in person" },
+];
 
 // The hero banner shown at the top of the sign-in and request-access
 // screens. Everything here (logo, background, heading text, brand logo
@@ -213,6 +229,23 @@ export function AuthHero() {
   useEffect(() => {
     const t = setTimeout(() => setIntroDone(true), 1400);
     return () => clearTimeout(t);
+  }, []);
+
+  // Tracks which promo-video beat is currently on screen, so the caption
+  // below can be a real DOM element (reflows per breakpoint, never gets
+  // cropped) instead of text burned into the video's pixels.
+  const videoRef = useRef(null);
+  const [captionIndex, setCaptionIndex] = useState(0);
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    const onTime = () => {
+      const t = v.currentTime;
+      const i = PROMO_CAPTIONS.findIndex((c) => t >= c.start && t < c.end);
+      if (i !== -1) setCaptionIndex(i);
+    };
+    v.addEventListener("timeupdate", onTime);
+    return () => v.removeEventListener("timeupdate", onTime);
   }, []);
 
   useEffect(() => {
@@ -321,6 +354,7 @@ export function AuthHero() {
           in once the logo/headline have floated off, replacing the static
           photo as the hero's content. */}
       <video
+        ref={videoRef}
         src="/hero-video/promo.mp4"
         autoPlay
         muted
@@ -328,11 +362,52 @@ export function AuthHero() {
         playsInline
         style={{
           position: "absolute", inset: 0,
-          width: "100%", height: "100%", objectFit: "contain",
+          width: "100%", height: "100%", objectFit: "cover",
           opacity: introDone ? 1 : 0,
           transition: "opacity 900ms ease",
         }}
       />
+
+      {/* Bottom scrim + caption, styled like the rest of the site's hero
+          copy (uppercase letter-spaced eyebrow, light headline) rather than
+          a video subtitle — cross-fades between the video's own beats. */}
+      <div
+        style={{
+          position: "absolute", inset: "auto 0 0 0", height: "42%",
+          background: "linear-gradient(0deg, rgba(32,27,21,0.82) 0%, rgba(32,27,21,0) 100%)",
+          opacity: introDone ? 1 : 0,
+          transition: "opacity 900ms ease",
+          pointerEvents: "none",
+        }}
+      />
+      <div
+        style={{
+          position: "absolute", left: 0, right: 0, bottom: "clamp(18px, 4vw, 40px)",
+          padding: "0 clamp(20px, 5vw, 56px)",
+          opacity: introDone ? 1 : 0,
+          transition: "opacity 900ms ease",
+          textAlign: "center",
+        }}
+      >
+        {PROMO_CAPTIONS.map((c, i) => (
+          <div
+            key={i}
+            style={{
+              position: i === captionIndex ? "static" : "absolute",
+              inset: i === captionIndex ? "auto" : "0",
+              opacity: i === captionIndex ? 1 : 0,
+              transition: "opacity 400ms ease",
+            }}
+          >
+            <div style={{ fontSize: "clamp(11px, 1.4vw, 13px)", fontWeight: 700, letterSpacing: 2, textTransform: "uppercase", color: "#c9d9b4" }}>
+              {c.eyebrow}
+            </div>
+            <div style={{ fontSize: "clamp(18px, 3.2vw, 30px)", fontWeight: 300, color: "#fff", marginTop: 4, lineHeight: 1.2 }}>
+              {c.title}
+            </div>
+          </div>
+        ))}
+      </div>
 
       {!introDone && brandLogos.map((b) => (
         <img
