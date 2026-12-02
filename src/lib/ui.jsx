@@ -661,7 +661,7 @@ export function DoodlePalette({ size = 19, active }) {
 // more than once since the path alone doesn't change. A query string on
 // the URL forces every client to fetch fresh without having to rename
 // files each time.
-const BRAND_PHOTO_VERSION = 11;
+const BRAND_PHOTO_VERSION = 12;
 
 export function brandHeaderPhoto(name) {
   const n = (name || "").toLowerCase();
@@ -682,7 +682,11 @@ export function brandHeaderPhoto(name) {
       : { src: `/brand-headers/eleven2.jpg${v}`, position: "center", bannerPosition: "center" };
   }
   if (n.includes("davines")) return { src: `/brand-headers/davines2.jpg${v}`, position: "center", bannerPosition: "center" };
-  if (n.includes("aveda")) return { src: `/brand-headers/aveda2.jpg${v}`, position: "center", bannerPosition: "center" };
+  if (n.includes("aveda")) {
+    return isColour
+      ? { src: `/brand-headers/aveda_colour.jpg${v}`, position: "center", bannerPosition: "center" }
+      : { src: `/brand-headers/aveda2.jpg${v}`, position: "center", bannerPosition: "center" };
+  }
   if (n.includes("k18")) return { src: `/brand-headers/k18.jpg${v}`, position: "center", bannerPosition: "center" };
   if (n.includes("color wow")) return { src: `/brand-headers/colorwow2.jpg${v}`, position: "center", bannerPosition: "center" };
   if (n.includes("living proof")) return { src: `/brand-headers/livingproof.jpg${v}`, position: "center 10%", bannerPosition: "center" };
