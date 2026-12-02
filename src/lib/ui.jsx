@@ -661,7 +661,7 @@ export function DoodlePalette({ size = 19, active }) {
 // more than once since the path alone doesn't change. A query string on
 // the URL forces every client to fetch fresh without having to rename
 // files each time.
-const BRAND_PHOTO_VERSION = 12;
+const BRAND_PHOTO_VERSION = 13;
 
 export function brandHeaderPhoto(name) {
   const n = (name || "").toLowerCase();
@@ -681,7 +681,11 @@ export function brandHeaderPhoto(name) {
       ? { src: `/brand-headers/eleven_colour.jpg${v}`, position: "center 15%", bannerPosition: "center" }
       : { src: `/brand-headers/eleven2.jpg${v}`, position: "center", bannerPosition: "center" };
   }
-  if (n.includes("davines")) return { src: `/brand-headers/davines2.jpg${v}`, position: "center", bannerPosition: "center" };
+  if (n.includes("davines")) {
+    return isColour
+      ? { src: `/brand-headers/davines_colour.jpg${v}`, position: "center", bannerPosition: "center" }
+      : { src: `/brand-headers/davines2.jpg${v}`, position: "center", bannerPosition: "center" };
+  }
   if (n.includes("aveda")) {
     return isColour
       ? { src: `/brand-headers/aveda_colour.jpg${v}`, position: "center", bannerPosition: "center" }
