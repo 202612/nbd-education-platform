@@ -2178,7 +2178,7 @@ function CustomerTraining({ brands, completedStepIds, onStepCompleted, participa
                   borderTop: i === 0 ? "none" : "1px solid #f0ece3",
                 }}
               >
-                {photo && <div className="nbd-training-photo" style={{ backgroundImage: `url(${photo.src})`, backgroundPosition: photo.position }} />}
+                {photo && <div className="nbd-training-photo" style={{ backgroundImage: `url(${photo.src})` }} />}
                 <div className="nbd-training-scrim" />
                 <div style={{ position: "relative", width: 56, height: 56, borderRadius: 10, border: "1px solid #e4dfd6", background: "rgba(255,255,255,0.9)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, padding: 8 }}>
                   {b.logo_url ? (
@@ -2225,7 +2225,7 @@ function CustomerTraining({ brands, completedStepIds, onStepCompleted, participa
             .nbd-training-chevron { transition: transform .15s ease; }
             .nbd-training-fill { animation: nbd-fill-in 1s cubic-bezier(.2,.8,.2,1) 0.1s backwards; }
             @keyframes nbd-fill-in { from { width: 0%; } }
-            .nbd-training-photo { position: absolute; inset: 0; background-size: cover; opacity: 0.4; }
+            .nbd-training-photo { position: absolute; inset: 0; background-size: contain; background-position: right center; background-repeat: no-repeat; opacity: 0.4; }
             .nbd-training-scrim { position: absolute; inset: 0; background: linear-gradient(100deg, #fff 30%, rgba(255,255,255,0.4) 65%, rgba(255,255,255,0.15) 100%); }
           `}</style>
         </>
