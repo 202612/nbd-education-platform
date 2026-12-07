@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
   ShieldCheck, Building2, Clock, PlayCircle, CheckCircle2, Award, Plus, Trash2, Check, X,
-  ChevronRight, ChevronLeft, ArrowUp, ArrowDown, Search, Loader2, Sparkles, Users, Image as ImageIcon, Pencil, Palette, Eye, Radio,
+  ChevronRight, ChevronLeft, ArrowUp, ArrowDown, Search, Loader2, Sparkles, Users, Image as ImageIcon, Pencil, Palette, Eye, Radio, GripVertical,
 } from "lucide-react";
 import { supabase } from "../lib/supabaseClient.js";
 import { navy, Badge, StatCard, DoodleShield, DoodleBuilding, DoodleSparkle, DoodlePlay, DoodleRadio, DoodleClock, DoodleAward, DoodlePalette } from "../lib/ui.jsx";
@@ -734,12 +734,27 @@ function AddCertificateForm({ brandId, initial, submitLabel, onCancel, onSave })
   );
 }
 
-function StepCard({ step, index, count, onMove, onDelete, onEdit }) {
+function StepCard({ step, index, count, onMove, onDelete, onEdit, onDragStart, onDragOver, onDrop, onDragEnd, isDragging, isDragOver }) {
   const meta = STEP_TYPES.find((t) => t.type === step.type);
   const Icon = meta.icon;
 
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 12, background: "#fff", border: "1px solid #e4dfd6", borderLeft: `4px solid ${meta.color}`, borderRadius: 10, padding: "12px 14px 12px 12px", flexWrap: "wrap" }}>
+    <div
+      draggable
+      onDragStart={(e) => onDragStart(e, index)}
+      onDragOver={(e) => onDragOver(e, index)}
+      onDrop={(e) => onDrop(e, index)}
+      onDragEnd={onDragEnd}
+      style={{
+        display: "flex", alignItems: "center", gap: 12, background: "#fff", border: "1px solid #e4dfd6",
+        borderLeft: `4px solid ${meta.color}`, borderRadius: 10, padding: "12px 14px 12px 12px", flexWrap: "wrap",
+        opacity: isDragging ? 0.4 : 1,
+        boxShadow: isDragOver ? "0 0 0 2px " + navy[700] : "none",
+      }}
+    >
+      <div title="Drag to reorder" style={{ cursor: "grab", color: "#b8b0a2", display: "flex", alignItems: "center", flexShrink: 0, touchAction: "none" }}>
+        <GripVertical size={17} />
+      </div>
       <div style={{ width: 28, height: 28, borderRadius: 7, background: `${meta.color}1a`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
         <Icon size={15} color={meta.color} />
       </div>
@@ -853,6 +868,8 @@ function BrandStepsEditor({ brandId, onBack }) {
   const [editingQuizData, setEditingQuizData] = useState(null);
   const [error, setError] = useState("");
   const [previewing, setPreviewing] = useState(false);
+  const [dragIndex, setDragIndex] = useState(null);
+  const [dragOverIndex, setDragOverIndex] = useState(null);
 
   async function load() {
     const { data: b } = await supabase.from("brands").select("id,name,tagline,logo_url").eq("id", brandId).single();
@@ -969,6 +986,44 @@ function BrandStepsEditor({ brandId, onBack }) {
     await load();
   }
 
+  function handleDragStart(e, index) {
+    setDragIndex(index);
+    e.dataTransfer.effectAllowed = "move";
+  }
+
+  function handleDragOver(e, index) {
+    e.preventDefault();
+    if (index !== dragOverIndex) setDragOverIndex(index);
+  }
+
+  function handleDragEnd() {
+    setDragIndex(null);
+    setDragOverIndex(null);
+  }
+
+  // Dropping just reorders the local list, then re-assigns order_index
+  // sequentially for every step and saves the whole set — simpler and
+  // safer than trying to shuffle individual order_index values, since a
+  // drag can move a step past several others in one go (unlike the
+  // up/down buttons, which only ever swap two neighbours).
+  async function handleDrop(e, dropIndex) {
+    e.preventDefault();
+    const from = dragIndex;
+    setDragIndex(null);
+    setDragOverIndex(null);
+    if (from === null || from === dropIndex) return;
+
+    const reordered = [...steps];
+    const [moved] = reordered.splice(from, 1);
+    reordered.splice(dropIndex, 0, moved);
+    setSteps(reordered);
+
+    await Promise.all(
+      reordered.map((s, i) => supabase.from("brand_steps").update({ order_index: i }).eq("id", s.id))
+    );
+    await load();
+  }
+
   async function deleteStep(id) {
     await supabase.from("brand_steps").delete().eq("id", id);
     await load();
@@ -1010,7 +1065,23 @@ function BrandStepsEditor({ brandId, onBack }) {
               return <AddCertificateForm key={s.id} brandId={brandId} initial={editingStep} submitLabel="Save changes" onCancel={cancelEdit} onSave={updateCertificate} />;
             }
           }
-          return <StepCard key={s.id} step={s} index={i} count={steps.length} onMove={moveStep} onDelete={deleteStep} onEdit={startEdit} />;
+          return (
+            <StepCard
+              key={s.id}
+              step={s}
+              index={i}
+              count={steps.length}
+              onMove={moveStep}
+              onDelete={deleteStep}
+              onEdit={startEdit}
+              onDragStart={handleDragStart}
+              onDragOver={handleDragOver}
+              onDrop={handleDrop}
+              onDragEnd={handleDragEnd}
+              isDragging={dragIndex === i}
+              isDragOver={dragOverIndex === i && dragIndex !== i}
+            />
+          );
         })}
         {steps.length === 0 && <div style={{ fontSize: 15, color: "#a39a8d" }}>No steps yet — add the first one below.</div>}
       </div>
