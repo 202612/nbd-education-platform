@@ -201,14 +201,13 @@ export const HERO_STAGE_HEIGHT = "clamp(220px, 56vw, 480px)";
 // burned into the video itself, so it reflows cleanly at any screen size.
 // `start`/`end` are seconds into the looping video file.
 const PROMO_CAPTIONS = [
-  { start: 0, end: 2.0, eyebrow: "GETTING STARTED", title: "Request your training access" },
-  { start: 2.0, end: 4.2, eyebrow: "YOUR BRANDS", title: "See every brand you stock" },
-  { start: 4.2, end: 6.7, eyebrow: "LEARN YOUR WAY", title: "Train anytime, at your own pace" },
-  { start: 6.7, end: 9.2, eyebrow: "STAY ON TRACK", title: "Add it to your calendar" },
-  { start: 9.2, end: 11.7, eyebrow: "GROW YOUR TEAM", title: "Add your team members" },
-  { start: 11.7, end: 14.2, eyebrow: "STAY INFORMED", title: "Track their progress" },
-  { start: 14.2, end: 16.7, eyebrow: "KEEP THEM MOVING", title: "Assign them brand training" },
-  { start: 16.7, end: 19.7, eyebrow: "GO FURTHER", title: "Continue your education in person" },
+  { start: 0, end: 3.0, eyebrow: "GETTING STARTED", title: "Request your training access" },
+  { start: 3.0, end: 8.0, eyebrow: "YOUR TRAINING", title: "Browse every brand, at your own pace" },
+  { start: 8.0, end: 11.0, eyebrow: "STAY ON TRACK", title: "Add it to your calendar" },
+  { start: 11.0, end: 14.0, eyebrow: "GROW YOUR TEAM", title: "Add your team members" },
+  { start: 14.0, end: 17.0, eyebrow: "STAY INFORMED", title: "Track their progress" },
+  { start: 17.0, end: 20.0, eyebrow: "KEEP THEM MOVING", title: "Assign them brand training" },
+  { start: 20.0, end: 24.0, eyebrow: "GO FURTHER", title: "Continue your education in person" },
 ];
 
 // The hero banner shown at the top of the sign-in and request-access
