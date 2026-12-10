@@ -4,7 +4,7 @@
 
 export const CATEGORIES = [
   "Educator fees", "Venue hire", "Travel & accommodation", "Products & stock",
-  "Models", "Catering", "Marketing & print", "Equipment", "Other",
+  "Models", "Catering", "Marketing & print", "Equipment", "Fuel / Petrol", "Other",
 ];
 
 export const VAT_TREATMENTS = ["Excl. VAT", "Incl. VAT", "No VAT"];

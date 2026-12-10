@@ -38,7 +38,9 @@ export default function BudgetReports({ brands, refreshKey }) {
   const gross = spend.reduce((s, r) => s + Number(r.gross || 0), 0);
   const fundsInTotal = fundsIn.reduce((s, r) => s + Number(r.net || 0), 0);
   const budget = brandId ? Number(brandsById[brandId]?.budget_2027 || 0) : brands.reduce((s, b) => s + Number(b.budget_2027 || 0), 0);
-  const remaining = budget - net;
+  // Budget is VAT-inclusive, so remaining is checked against gross — net is
+  // still shown as its own tile above.
+  const remaining = budget - gross;
 
   const selectStyle = { padding: "8px 10px", border: "1px solid #d8d8d8", borderRadius: 6, fontSize: 14 };
 
@@ -61,11 +63,11 @@ export default function BudgetReports({ brands, refreshKey }) {
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 14, marginBottom: 24 }}>
         {[
-          ["Budget", fmtEUR(budget)],
+          ["Budget (incl. VAT)", fmtEUR(budget)],
           ["Spend (ex VAT)", fmtEUR(net)],
           ["Spend (incl. VAT)", fmtEUR(gross)],
           ["Funds in", fmtEUR(fundsInTotal)],
-          ["Remaining", fmtEUR(remaining), remaining < 0 ? "#a3372f" : navy[900]],
+          ["Remaining (incl. VAT)", fmtEUR(remaining), remaining < 0 ? "#a3372f" : navy[900]],
         ].map(([label, value, color]) => (
           <div key={label} style={{ background: "#fff", border: "1px solid #e4dfd6", borderRadius: 10, padding: "14px 18px", minWidth: 150 }}>
             <div style={{ fontSize: 12, textTransform: "uppercase", color: "#8a8074", fontWeight: 700, marginBottom: 6 }}>{label}</div>

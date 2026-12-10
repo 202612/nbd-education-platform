@@ -78,7 +78,8 @@ export default function BudgetSettings({ brands, onChanged }) {
       </div>
 
       <div>
-        <h3 style={{ fontSize: 17, fontWeight: 600, color: navy[900], margin: "0 0 10px" }}>Brands &amp; 2027 budgets</h3>
+        <h3 style={{ fontSize: 17, fontWeight: 600, color: navy[900], margin: "0 0 4px" }}>Brands &amp; 2027 budgets</h3>
+        <p style={{ fontSize: 13, color: "#8a8074", margin: "0 0 10px" }}>Enter each figure VAT-inclusive — Overview and Reports check spend against these as gross totals.</p>
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {brands.map((b) => (
             <div key={b.id} style={{ display: "flex", gap: 8, alignItems: "center" }}>

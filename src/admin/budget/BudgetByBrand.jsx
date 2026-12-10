@@ -9,12 +9,15 @@ export default function BudgetByBrand({ brands, refreshKey, onSelectBrand }) {
 
   useEffect(() => {
     let cancelled = false;
-    supabase.from("budget_invoices").select("brand_id,net").eq("type", "Spend")
+    supabase.from("budget_invoices").select("brand_id,net,gross").eq("type", "Spend")
       .then(({ data }) => {
         if (cancelled) return;
         const totals = {};
         for (const r of data || []) {
-          totals[r.brand_id] = (totals[r.brand_id] || 0) + Number(r.net || 0);
+          const t = totals[r.brand_id] || { net: 0, gross: 0 };
+          t.net += Number(r.net || 0);
+          t.gross += Number(r.gross || 0);
+          totals[r.brand_id] = t;
         }
         setSpendByBrand(totals);
       });
@@ -28,10 +31,14 @@ export default function BudgetByBrand({ brands, refreshKey, onSelectBrand }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       {brands.map((b) => {
-        const spent = spendByBrand[b.id] || 0;
+        // Budget figures (both the per-brand ones here and the 150k total)
+        // are VAT-inclusive, so the bar tracks gross spend — net is shown
+        // alongside for reference, not as the bar's own basis.
+        const spentGross = spendByBrand[b.id]?.gross || 0;
+        const spentNet = spendByBrand[b.id]?.net || 0;
         const budget = Number(b.budget_2027 || 0);
-        const pct = budget > 0 ? Math.min((spent / budget) * 100, 100) : spent > 0 ? 100 : 0;
-        const over = budget > 0 && spent > budget;
+        const pct = budget > 0 ? Math.min((spentGross / budget) * 100, 100) : spentGross > 0 ? 100 : 0;
+        const over = budget > 0 && spentGross > budget;
         return (
           <button
             key={b.id}
@@ -40,7 +47,9 @@ export default function BudgetByBrand({ brands, refreshKey, onSelectBrand }) {
           >
             <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8, fontSize: 15 }}>
               <span style={{ fontWeight: 600, color: navy[900] }}>{b.name}</span>
-              <span style={{ color: over ? "#a3372f" : "#8a8074" }}>{fmtEUR(spent)} / {fmtEUR(budget)}</span>
+              <span style={{ color: over ? "#a3372f" : "#8a8074" }}>
+                {fmtEUR(spentGross)} / {fmtEUR(budget)} <span style={{ color: "#a39a8d" }}>({fmtEUR(spentNet)} before VAT)</span>
+              </span>
             </div>
             <div style={{ height: 8, borderRadius: 999, background: "#f0ece3", overflow: "hidden" }}>
               <div style={{ height: "100%", width: `${pct}%`, background: over ? "#a3372f" : navy[700], borderRadius: 999 }} />
