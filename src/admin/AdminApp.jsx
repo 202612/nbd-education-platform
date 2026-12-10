@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
   ShieldCheck, Building2, Clock, PlayCircle, CheckCircle2, Award, Plus, Trash2, Check, X,
-  ChevronRight, ChevronLeft, ArrowUp, ArrowDown, Search, Loader2, Sparkles, Users, Image as ImageIcon, Pencil, Palette, Eye, Radio, GripVertical,
+  ChevronRight, ChevronLeft, ArrowUp, ArrowDown, Search, Loader2, Sparkles, Users, Image as ImageIcon, Pencil, Palette, Eye, Radio, GripVertical, Wallet,
 } from "lucide-react";
 import { supabase } from "../lib/supabaseClient.js";
 import { navy, Badge, StatCard, DoodleShield, DoodleBuilding, DoodleSparkle, DoodlePlay, DoodleRadio, DoodleClock, DoodleAward, DoodlePalette } from "../lib/ui.jsx";
@@ -10,6 +10,7 @@ import DesignTab from "./DesignTab.jsx";
 import CertificatesTab from "./CertificatesTab.jsx";
 import PreviewAsCustomer from "./PreviewAsCustomer.jsx";
 import AdminSecurity from "./AdminSecurity.jsx";
+import BudgetGate from "./budget/BudgetGate.jsx";
 
 // ================= BRANDS & STEPS =================
 
@@ -22,6 +23,7 @@ const STEP_TYPES = [
 // Shared button styling for every admin screen. Injected once at the AdminApp
 // root. :hover / :active need real CSS, hence classes rather than inline styles.
 const ADMIN_BTN_CSS = `
+.spin { animation: spin 1s linear infinite; } @keyframes spin { to { transform: rotate(360deg); } }
 .nbd-shell-layout { display: flex; gap: 24px; }
 .nbd-shell-nav { width: 190px; flex-shrink: 0; }
 @media (max-width: 760px) {
@@ -2206,7 +2208,7 @@ function AdminAssistantPreview() {
 
 // ================= ROOT =================
 
-const ADMIN_TAB_IDS = ["dashboard", "customers", "assistant", "brands", "webinars", "approvals", "certificates", "design", "security"];
+const ADMIN_TAB_IDS = ["dashboard", "customers", "assistant", "brands", "webinars", "approvals", "budget", "certificates", "design", "security"];
 const ADMIN_TAB_STORAGE_KEY = "nbd-admin-last-tab";
 
 export default function AdminApp() {
@@ -2248,6 +2250,7 @@ export default function AdminApp() {
     { id: "brands", label: "Brands & modules", icon: DoodlePlay },
     { id: "webinars", label: "Live Webinars", icon: DoodleRadio },
     { id: "approvals", label: "Approvals", icon: DoodleClock, badge: pendingCount },
+    { id: "budget", label: "Budget", icon: Wallet },
     { id: "certificates", label: "Certificates", icon: DoodleAward },
     { id: "design", label: "Design", icon: DoodlePalette },
     { id: "security", label: "Security", icon: DoodleShield },
@@ -2278,6 +2281,7 @@ export default function AdminApp() {
         {tab === "brands" && <AdminBrandsLive />}
         {tab === "webinars" && <AdminWebinars />}
         {tab === "approvals" && <AdminApprovalsLive />}
+        {tab === "budget" && <BudgetGate />}
         {tab === "certificates" && <CertificatesTab />}
         {tab === "design" && <DesignTab />}
         {tab === "security" && <AdminSecurity />}
