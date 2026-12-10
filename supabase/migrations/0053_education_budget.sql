@@ -9,6 +9,14 @@
 -- (checked via check_budget_password below) guards the React-side tab
 -- itself, since this is financial data Chloe wants extra-protected even
 -- from other admins who might share the regular admin login.
+--
+-- Supabase installs pgcrypto's functions (crypt, gen_salt) into an
+-- `extensions` schema, not `public`. CREATE FUNCTION resolves names in the
+-- *session's* current search_path at creation time (a function's own `SET
+-- search_path` only takes effect once it's running later), so without this
+-- the CREATE FUNCTION statements below fail outright with "function
+-- crypt(text, text) does not exist" and the whole script rolls back.
+set search_path to public, extensions;
 
 create table if not exists budget_brands (
   id uuid primary key default gen_random_uuid(),
@@ -87,7 +95,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
   select exists (
     select 1 from budget_settings
@@ -101,7 +109,7 @@ create or replace function set_budget_password(p_password text)
 returns void
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 begin
   if not is_admin() then
