@@ -316,6 +316,14 @@ function AppInner() {
     );
   }
 
+  if (identity.kind === "educator") {
+    return (
+      <Shell onSignOut={signOut} roleLabel="Education platform · educator">
+        <AdminApp role="educator" />
+      </Shell>
+    );
+  }
+
   if (identity.kind === "staff_pending") {
     return (
       <Shell onSignOut={signOut} roleLabel={`Education platform · ${identity.account.company_name}`}>

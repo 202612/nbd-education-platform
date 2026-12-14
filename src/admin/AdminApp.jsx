@@ -1507,7 +1507,7 @@ function DeleteAccount({ account, onDeleted }) {
   );
 }
 
-function CustomerProfileLive({ account: initialAccount, brands, onBack, onDeleted }) {
+function CustomerProfileLive({ account: initialAccount, brands, role = "admin", onBack, onDeleted }) {
   const [account, setAccount] = useState(initialAccount);
   const [team, setTeam] = useState(null);
   // completedByUser: { [userId]: Set(stepId) } — every team member's own
@@ -1633,15 +1633,17 @@ function CustomerProfileLive({ account: initialAccount, brands, onBack, onDelete
               <div style={{ fontWeight: 500, fontSize: 16, color: navy[900] }}>{u.name}{u.role === "holder" ? " (main account holder)" : ""}</div>
               <div style={{ fontSize: 14, color: "#8a8074" }}>{u.email}</div>
             </div>
-            <button
-              className="nbd-btn nbd-btn--outline nbd-btn--sm"
-              onClick={async () => {
-                const { error } = await supabase.rpc("admin_set_view_as", { p_app_user_id: u.id });
-                if (!error) window.location.reload();
-              }}
-            >
-              <Eye size={13} /> View as this customer
-            </button>
+            {role !== "educator" && (
+              <button
+                className="nbd-btn nbd-btn--outline nbd-btn--sm"
+                onClick={async () => {
+                  const { error } = await supabase.rpc("admin_set_view_as", { p_app_user_id: u.id });
+                  if (!error) window.location.reload();
+                }}
+              >
+                <Eye size={13} /> View as this customer
+              </button>
+            )}
           </div>
         ))}
       </div>
@@ -1653,7 +1655,7 @@ function CustomerProfileLive({ account: initialAccount, brands, onBack, onDelete
   );
 }
 
-function AdminCustomersLive() {
+function AdminCustomersLive({ role = "admin" }) {
   const [accounts, setAccounts] = useState(null);
   const [brands, setBrands] = useState([]);
   const [query, setQuery] = useState("");
@@ -1677,6 +1679,7 @@ function AdminCustomersLive() {
       <CustomerProfileLive
         account={active}
         brands={brands}
+        role={role}
         onBack={() => setOpenId(null)}
         onDeleted={() => { setOpenId(null); load(); }}
       />
@@ -2209,9 +2212,15 @@ function AdminAssistantPreview() {
 // ================= ROOT =================
 
 const ADMIN_TAB_IDS = ["dashboard", "customers", "assistant", "brands", "webinars", "approvals", "budget", "certificates", "design", "security"];
+// Educators get an admin-style dashboard, but only these four tabs — the
+// restriction is enforced for real at the database layer (see
+// supabase/migrations/0055_educator_role.sql's is_staff() policies), this
+// is just keeping the sidebar/local-storage restore consistent with that.
+const EDUCATOR_TAB_IDS = ["dashboard", "customers", "brands", "approvals"];
 const ADMIN_TAB_STORAGE_KEY = "nbd-admin-last-tab";
 
-export default function AdminApp() {
+export default function AdminApp({ role = "admin" }) {
+  const allowedTabIds = role === "educator" ? EDUCATOR_TAB_IDS : ADMIN_TAB_IDS;
   // Admin-only: remembers whichever tab was open and restores it after a
   // brief absence (closing the tab, refreshing, coming back later) instead
   // of always resetting to Overview. Deliberately not done on the customer
@@ -2219,7 +2228,7 @@ export default function AdminApp() {
   const [tab, setTab] = useState(() => {
     try {
       const saved = localStorage.getItem(ADMIN_TAB_STORAGE_KEY);
-      return ADMIN_TAB_IDS.includes(saved) ? saved : "dashboard";
+      return allowedTabIds.includes(saved) ? saved : "dashboard";
     } catch {
       return "dashboard";
     }
@@ -2254,7 +2263,7 @@ export default function AdminApp() {
     { id: "certificates", label: "Certificates", icon: DoodleAward },
     { id: "design", label: "Design", icon: DoodlePalette },
     { id: "security", label: "Security", icon: DoodleShield },
-  ];
+  ].filter((t) => allowedTabIds.includes(t.id));
   return (
     <div className="nbd-shell-layout">
       <style>{ADMIN_BTN_CSS}</style>
@@ -2276,7 +2285,7 @@ export default function AdminApp() {
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
         {tab === "dashboard" && <AdminOverview />}
-        {tab === "customers" && <AdminCustomersLive />}
+        {tab === "customers" && <AdminCustomersLive role={role} />}
         {tab === "assistant" && <AdminAssistantPreview />}
         {tab === "brands" && <AdminBrandsLive />}
         {tab === "webinars" && <AdminWebinars />}
