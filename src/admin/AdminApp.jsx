@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ShieldCheck, Building2, Clock, PlayCircle, CheckCircle2, Award, Plus, Trash2, Check, X,
   ChevronRight, ChevronLeft, ArrowUp, ArrowDown, Search, Loader2, Sparkles, Users, Image as ImageIcon, Pencil, Palette, Eye, Radio, GripVertical, Wallet,
@@ -11,6 +11,8 @@ import CertificatesTab from "./CertificatesTab.jsx";
 import PreviewAsCustomer from "./PreviewAsCustomer.jsx";
 import AdminSecurity from "./AdminSecurity.jsx";
 import BudgetGate from "./budget/BudgetGate.jsx";
+import TeamTab from "./TeamTab.jsx";
+import { logActivity } from "./logActivity.js";
 
 // ================= BRANDS & STEPS =================
 
@@ -793,6 +795,7 @@ function BrandLogoUpload({ brand, onChanged }) {
     if (uploadError) { setUploading(false); setError(uploadError.message); return; }
     const { data } = supabase.storage.from("brand-logos").getPublicUrl(path);
     await supabase.from("brands").update({ logo_url: data.publicUrl }).eq("id", brand.id);
+    logActivity("update_brand_logo", brand.name);
     setUploading(false);
     onChanged();
   }
@@ -872,6 +875,7 @@ function BrandStepsEditor({ brandId, onBack }) {
   const [previewing, setPreviewing] = useState(false);
   const [dragIndex, setDragIndex] = useState(null);
   const [dragOverIndex, setDragOverIndex] = useState(null);
+  const loggedViewRef = useRef(false);
 
   async function load() {
     const { data: b } = await supabase.from("brands").select("id,name,tagline,logo_url").eq("id", brandId).single();
@@ -882,8 +886,15 @@ function BrandStepsEditor({ brandId, onBack }) {
       .eq("brand_id", brandId)
       .order("order_index");
     setSteps(s || []);
+    // Only log the "opened this brand" view once, on the first load after
+    // mounting — load() also re-runs after every save/delete below to
+    // refresh the list, and those shouldn't each count as a fresh view.
+    if (b && !loggedViewRef.current) {
+      loggedViewRef.current = true;
+      logActivity("view_brand_steps", b.name);
+    }
   }
-  useEffect(() => { load(); }, [brandId]);
+  useEffect(() => { loggedViewRef.current = false; load(); }, [brandId]);
 
   async function nextOrderIndex() {
     return steps.length ? Math.max(...steps.map((s) => s.order_index)) + 1 : 0;
@@ -893,6 +904,7 @@ function BrandStepsEditor({ brandId, onBack }) {
     const order_index = await nextOrderIndex();
     const { error: err } = await supabase.from("brand_steps").insert({ brand_id: brandId, type: "video", title, duration, video_url, video_storage_path, thumbnail_url, order_index });
     if (err) return err.message;
+    logActivity("add_step", `${brand?.name || brandId} — video: ${title}`);
     setAddingType(null);
     await load();
     return null;
@@ -905,6 +917,7 @@ function BrandStepsEditor({ brandId, onBack }) {
     const rows = questions.map((q, i) => questionToRow(q, step.id, i));
     const { error: qErr } = await supabase.from("quiz_questions").insert(rows);
     if (qErr) return qErr.message;
+    logActivity("add_step", `${brand?.name || brandId} — quiz: ${title}`);
     setAddingType(null);
     await load();
     return null;
@@ -919,6 +932,7 @@ function BrandStepsEditor({ brandId, onBack }) {
       cert_id_x, cert_id_y, cert_id_font_size, cert_id_color,
     });
     if (err) return err.message;
+    logActivity("add_step", `${brand?.name || brandId} — certificate: ${title}`);
     setAddingType(null);
     await load();
     return null;
@@ -948,6 +962,7 @@ function BrandStepsEditor({ brandId, onBack }) {
   async function updateVideo({ title, duration, video_url, video_storage_path, thumbnail_url }) {
     const { error: err } = await supabase.from("brand_steps").update({ title, duration, video_url, video_storage_path, thumbnail_url }).eq("id", editingStep.id);
     if (err) return err.message;
+    logActivity("edit_step", `${brand?.name || brandId} — ${title}`);
     cancelEdit();
     await load();
     return null;
@@ -961,6 +976,7 @@ function BrandStepsEditor({ brandId, onBack }) {
     const rows = questions.map((q, i) => questionToRow(q, editingStep.id, i));
     const { error: insErr } = await supabase.from("quiz_questions").insert(rows);
     if (insErr) return insErr.message;
+    logActivity("edit_step", `${brand?.name || brandId} — ${title}`);
     cancelEdit();
     await load();
     return null;
@@ -973,6 +989,7 @@ function BrandStepsEditor({ brandId, onBack }) {
       cert_id_x, cert_id_y, cert_id_font_size, cert_id_color,
     }).eq("id", editingStep.id);
     if (err) return err.message;
+    logActivity("edit_step", `${brand?.name || brandId} — ${title}`);
     cancelEdit();
     await load();
     return null;
@@ -985,6 +1002,7 @@ function BrandStepsEditor({ brandId, onBack }) {
     const b = steps[other];
     await supabase.from("brand_steps").update({ order_index: b.order_index }).eq("id", a.id);
     await supabase.from("brand_steps").update({ order_index: a.order_index }).eq("id", b.id);
+    logActivity("reorder_steps", brand?.name || brandId);
     await load();
   }
 
@@ -1023,11 +1041,14 @@ function BrandStepsEditor({ brandId, onBack }) {
     await Promise.all(
       reordered.map((s, i) => supabase.from("brand_steps").update({ order_index: i }).eq("id", s.id))
     );
+    logActivity("reorder_steps", brand?.name || brandId);
     await load();
   }
 
   async function deleteStep(id) {
+    const deleted = steps.find((s) => s.id === id);
     await supabase.from("brand_steps").delete().eq("id", id);
+    logActivity("delete_step", `${brand?.name || brandId} — ${deleted?.title || id}`);
     await load();
   }
 
@@ -1118,12 +1139,13 @@ function AdminBrandsLive() {
     const { data } = await supabase.from("brands").select("id,name,tagline,logo_url,brand_steps(id)").order("name");
     setBrands(data || []);
   }
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); logActivity("view_brands_list"); }, []);
 
   async function addBrand() {
     if (!newBrandName.trim()) { setError("Enter a brand name first"); return; }
     const { error: err } = await supabase.from("brands").insert({ name: newBrandName.trim(), tagline: newBrandTagline.trim() || null });
     if (err) { setError(err.message); return; }
+    logActivity("add_brand", newBrandName.trim());
     setNewBrandName(""); setNewBrandTagline(""); setShowAdd(false); setError("");
     load();
   }
@@ -1198,12 +1220,13 @@ function AdminApprovalsLive() {
     setAccountHistory(ah || []);
     setStaffHistory(sh || []);
   }
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); logActivity("view_approvals"); }, []);
 
   async function approveStaff(staffMember) {
     setBusyId(staffMember.id);
     await supabase.from("app_users").update({ status: "active" }).eq("id", staffMember.id);
     setBusyId(null);
+    logActivity("approve_staff", staffMember.name);
     setToast(`${staffMember.name} approved`);
     setTimeout(() => setToast(""), 3500);
     load();
@@ -1212,6 +1235,7 @@ function AdminApprovalsLive() {
     setBusyId(staffMember.id);
     await supabase.from("app_users").update({ status: "declined" }).eq("id", staffMember.id);
     setBusyId(null);
+    logActivity("decline_staff", staffMember.name);
     setToast(`${staffMember.name} declined`);
     setTimeout(() => setToast(""), 3500);
     load();
@@ -1233,6 +1257,7 @@ function AdminApprovalsLive() {
     setBusyId(account.id);
     await supabase.from("accounts").update({ status: "approved", approved_brand_ids: chosen }).eq("id", account.id);
     setBusyId(null);
+    logActivity("approve_account", account.company_name);
     setToast(`${account.company_name} approved for ${chosen.length} brand${chosen.length === 1 ? "" : "s"}`);
     setTimeout(() => setToast(""), 3500);
     load();
@@ -1241,6 +1266,7 @@ function AdminApprovalsLive() {
     setBusyId(account.id);
     await supabase.from("accounts").update({ status: "declined" }).eq("id", account.id);
     setBusyId(null);
+    logActivity("decline_account", account.company_name);
     setToast(`${account.company_name} declined`);
     setTimeout(() => setToast(""), 3500);
     load();
@@ -1425,6 +1451,7 @@ function EditBrandAccess({ account, brands, onSaved }) {
     const { error: err } = await supabase.from("accounts").update({ approved_brand_ids: Array.from(selected) }).eq("id", account.id);
     setSaving(false);
     if (err) { setError(err.message); return; }
+    logActivity("edit_customer_brand_access", account.company_name);
     setEditing(false);
     onSaved();
   }
@@ -1468,6 +1495,7 @@ function DeleteAccount({ account, onDeleted }) {
     const { error: err } = await supabase.from("accounts").delete().eq("id", account.id);
     setBusy(false);
     if (err) { setError(err.message); return; }
+    logActivity("delete_customer_account", account.company_name);
     onDeleted();
   }
 
@@ -1540,6 +1568,7 @@ function CustomerProfileLive({ account: initialAccount, brands, role = "admin", 
       setCompletedByUser(byUser);
     }
     load();
+    logActivity("view_customer_profile", account.company_name);
     return () => { cancelled = true; };
   }, [account.id]);
 
@@ -1638,7 +1667,10 @@ function CustomerProfileLive({ account: initialAccount, brands, role = "admin", 
                 className="nbd-btn nbd-btn--outline nbd-btn--sm"
                 onClick={async () => {
                   const { error } = await supabase.rpc("admin_set_view_as", { p_app_user_id: u.id });
-                  if (!error) window.location.reload();
+                  if (!error) {
+                    logActivity("view_as_customer", `${u.name} (${account.company_name})`);
+                    window.location.reload();
+                  }
                 }}
               >
                 <Eye size={13} /> View as this customer
@@ -1669,7 +1701,7 @@ function AdminCustomersLive({ role = "admin" }) {
     setAccounts(a || []);
     setBrands(b || []);
   }
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); logActivity("view_customers_list"); }, []);
 
   if (!accounts) return <div style={{ color: "#8a8074", fontSize: 16 }}>Loading…</div>;
 
@@ -2121,6 +2153,7 @@ function AdminWebinars() {
 function AdminOverview() {
   const [stats, setStats] = useState(null);
   useEffect(() => {
+    logActivity("view_dashboard");
     async function load() {
       const since = new Date();
       since.setDate(since.getDate() - 7);
@@ -2211,7 +2244,7 @@ function AdminAssistantPreview() {
 
 // ================= ROOT =================
 
-const ADMIN_TAB_IDS = ["dashboard", "customers", "assistant", "brands", "webinars", "approvals", "budget", "certificates", "design", "security"];
+const ADMIN_TAB_IDS = ["dashboard", "customers", "assistant", "brands", "webinars", "approvals", "team", "budget", "certificates", "design", "security"];
 // Educators get an admin-style dashboard, but only these four tabs — the
 // restriction is enforced for real at the database layer (see
 // supabase/migrations/0055_educator_role.sql's is_staff() policies), this
@@ -2262,6 +2295,7 @@ export default function AdminApp({ role = "admin" }) {
     { id: "budget", label: "Budget", icon: Wallet },
     { id: "certificates", label: "Certificates", icon: DoodleAward },
     { id: "design", label: "Design", icon: DoodlePalette },
+    { id: "team", label: "Team", icon: Users },
     { id: "security", label: "Security", icon: DoodleShield },
   ].filter((t) => allowedTabIds.includes(t.id));
   return (
@@ -2293,6 +2327,7 @@ export default function AdminApp({ role = "admin" }) {
         {tab === "budget" && <BudgetGate />}
         {tab === "certificates" && <CertificatesTab />}
         {tab === "design" && <DesignTab />}
+        {tab === "team" && <TeamTab />}
         {tab === "security" && <AdminSecurity />}
       </div>
     </div>
