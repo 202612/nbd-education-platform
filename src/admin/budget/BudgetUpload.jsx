@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { Loader2, Upload as UploadIcon, Check } from "lucide-react";
+import React, { useRef, useState } from "react";
+import { Loader2, Upload as UploadIcon, Check, X } from "lucide-react";
 import { supabase } from "../../lib/supabaseClient.js";
 import { navy } from "../../lib/ui.jsx";
 import { CATEGORIES, VAT_TREATMENTS, STATUSES, recomputeFromNet, recomputeFromGross } from "./shared.js";
@@ -11,9 +11,20 @@ const BLANK = {
   net: "", vat: "", gross: "",
 };
 
-// There's no invoice-reading step yet (that's the AI/edge-function phase,
-// coming later) — this is a plain manual entry form. A file can still be
-// attached for the record even though nothing reads it automatically.
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1]);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+// Attaching a file triggers read-invoice (supabase/functions/read-invoice)
+// automatically — Claude reads the supplier/PO/brand/amounts and prefills
+// the form below for Chloe/staff to check and correct. Nothing is ever
+// saved until "Save invoice" is clicked; a failed or stopped read just
+// leaves the form blank for manual entry, same as before this existed.
 export default function BudgetUpload({ brands, onSaved }) {
   const [file, setFile] = useState(null);
   const [vatRate, setVatRate] = useState(23);
@@ -21,11 +32,68 @@ export default function BudgetUpload({ brands, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [readError, setReadError] = useState("");
+  const abortRef = useRef(null);
 
   React.useEffect(() => {
     supabase.from("budget_settings").select("vat_rate").single()
       .then(({ data }) => { if (data) setVatRate(Number(data.vat_rate)); });
   }, []);
+
+  async function handleFileSelect(selectedFile) {
+    setFile(selectedFile);
+    setReadError("");
+    if (!selectedFile) return;
+
+    setReading(true);
+    const controller = new AbortController();
+    abortRef.current = controller;
+    try {
+      const base64 = await fileToBase64(selectedFile);
+      const { data: { session } } = await supabase.auth.getSession();
+      const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/read-invoice`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token}` },
+        body: JSON.stringify({
+          fileBase64: base64,
+          mimeType: selectedFile.type,
+          brandNames: brands.map((b) => b.name),
+          categories: CATEGORIES,
+        }),
+        signal: controller.signal,
+      });
+      const result = await res.json();
+      if (!res.ok || result.error) {
+        setReadError(result.error || "Couldn't read that invoice — fill it in manually below.");
+        return;
+      }
+      const brandMatch = brands.find((b) => b.name.toLowerCase() === String(result.brand || "").toLowerCase());
+      setForm((f) => ({
+        ...f,
+        supplier: result.supplier || f.supplier,
+        invoice_no: result.invoiceNo || f.invoice_no,
+        invoice_date: result.date || f.invoice_date,
+        po_number: result.po || f.po_number,
+        brand_id: brandMatch ? brandMatch.id : f.brand_id,
+        category: CATEGORIES.includes(result.category) ? result.category : f.category,
+        description: result.description || f.description,
+        net: result.net ?? f.net,
+        vat: result.vat ?? f.vat,
+        gross: result.gross ?? f.gross,
+      }));
+    } catch (err) {
+      if (err.name !== "AbortError") setReadError("Couldn't read that invoice — fill it in manually below.");
+    } finally {
+      setReading(false);
+      abortRef.current = null;
+    }
+  }
+
+  function stopReading() {
+    abortRef.current?.abort();
+    setReading(false);
+  }
 
   function set(field, value) {
     setForm((f) => ({ ...f, [field]: value }));
@@ -96,13 +164,28 @@ export default function BudgetUpload({ brands, onSaved }) {
   return (
     <form onSubmit={submit} style={{ maxWidth: 640 }}>
       <div style={{ border: "2px dashed #d8d8d8", borderRadius: 10, padding: 20, textAlign: "center", marginBottom: 20, background: "#fff" }}>
-        <label style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, cursor: "pointer" }}>
-          <UploadIcon size={22} color="#8a8074" />
-          <span style={{ fontSize: 15, color: "#8a8074" }}>
-            {file ? file.name : "Attach the invoice (optional) — or fill in the details below with none"}
-          </span>
-          <input type="file" accept=".pdf,image/*" style={{ display: "none" }} onChange={(e) => setFile(e.target.files?.[0] || null)} />
-        </label>
+        {reading ? (
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
+            <Loader2 size={22} className="spin" color="#8a8074" />
+            <span style={{ fontSize: 15, color: "#8a8074" }}>Reading invoice…</span>
+            <button
+              type="button"
+              onClick={stopReading}
+              style={{ display: "flex", alignItems: "center", gap: 6, background: "#fff", border: "1px solid #d8d8d8", borderRadius: 6, padding: "6px 14px", fontSize: 14, cursor: "pointer" }}
+            >
+              <X size={13} /> Stop
+            </button>
+          </div>
+        ) : (
+          <label style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, cursor: "pointer" }}>
+            <UploadIcon size={22} color="#8a8074" />
+            <span style={{ fontSize: 15, color: "#8a8074" }}>
+              {file ? file.name : "Attach the invoice (optional) — Claude reads it automatically, or fill in the details below with none"}
+            </span>
+            <input type="file" accept=".pdf,image/*" style={{ display: "none" }} onChange={(e) => handleFileSelect(e.target.files?.[0] || null)} />
+          </label>
+        )}
+        {readError && <div style={{ color: "#a3372f", fontSize: 14, marginTop: 10 }}>{readError}</div>}
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
