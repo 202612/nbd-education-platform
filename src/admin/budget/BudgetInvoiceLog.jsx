@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Loader2, Search, Download, ExternalLink, Trash2, Pencil, X, Check } from "lucide-react";
 import { supabase } from "../../lib/supabaseClient.js";
 import { navy } from "../../lib/ui.jsx";
-import { CATEGORIES, STATUSES, fmtEUR, fmtDate, toCsv, recomputeFromNet } from "./shared.js";
+import { CATEGORIES, STATUSES, fmtEUR, fmtDate, toCsv, deriveVat } from "./shared.js";
 
 export default function BudgetInvoiceLog({ brands, refreshKey, onChanged, initialBrandId, onClearInitialBrand }) {
   const brandsById = useMemo(() => Object.fromEntries(brands.map((b) => [b.id, b])), [brands]);
@@ -16,7 +16,6 @@ export default function BudgetInvoiceLog({ brands, refreshKey, onChanged, initia
   const [query, setQuery] = useState("");
   const [editingId, setEditingId] = useState(null);
   const [editForm, setEditForm] = useState(null);
-  const [vatRate, setVatRate] = useState(23);
 
   useEffect(() => {
     if (initialBrandId) { setBrandId(initialBrandId); onClearInitialBrand(); }
@@ -31,8 +30,6 @@ export default function BudgetInvoiceLog({ brands, refreshKey, onChanged, initia
         if (err) { setError(err.message); setRows([]); return; }
         setRows(data || []);
       });
-    supabase.from("budget_settings").select("vat_rate").single()
-      .then(({ data }) => { if (!cancelled && data) setVatRate(Number(data.vat_rate)); });
     return () => { cancelled = true; };
   }, [refreshKey]);
 
@@ -50,9 +47,10 @@ export default function BudgetInvoiceLog({ brands, refreshKey, onChanged, initia
   }, [rows, brandId, category, status, month, query]);
 
   const totals = filtered.reduce((acc, r) => {
-    acc.net += Number(r.net || 0); acc.vat += Number(r.vat || 0); acc.gross += Number(r.gross || 0);
+    acc.net += Number(r.net || 0); acc.vat += Number(r.vat || 0);
+    acc.other += Number(r.other_charge || 0); acc.gross += Number(r.gross || 0);
     return acc;
-  }, { net: 0, vat: 0, gross: 0 });
+  }, { net: 0, vat: 0, other: 0, gross: 0 });
 
   async function openFile(r) {
     if (!r.file_path) return;
@@ -73,23 +71,17 @@ export default function BudgetInvoiceLog({ brands, refreshKey, onChanged, initia
   }
 
   function editSet(field, value) {
-    setEditForm((f) => {
-      const next = { ...f, [field]: value };
-      if (field === "net") {
-        const rec = recomputeFromNet(value, vatRate, next.vat_treatment);
-        next.vat = rec.vat; next.gross = rec.gross;
-      }
-      return next;
-    });
+    setEditForm((f) => ({ ...f, [field]: value }));
   }
 
   async function saveEdit() {
     const { id, ...patch } = editForm;
+    const vat = deriveVat(patch.net, patch.gross, patch.other_charge);
     await supabase.from("budget_invoices").update({
       supplier: patch.supplier, invoice_no: patch.invoice_no, invoice_date: patch.invoice_date || null,
       po_number: patch.po_number, brand_id: patch.brand_id, category: patch.category,
       description: patch.description, status: patch.status, type: patch.type,
-      net: Number(patch.net) || 0, vat: Number(patch.vat) || 0, gross: Number(patch.gross) || 0,
+      net: Number(patch.net) || 0, vat, other_charge: Number(patch.other_charge) || 0, gross: Number(patch.gross) || 0,
       updated_at: new Date().toISOString(),
     }).eq("id", id);
     setEditingId(null);
@@ -146,7 +138,7 @@ export default function BudgetInvoiceLog({ brands, refreshKey, onChanged, initia
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
           <thead>
             <tr style={{ textAlign: "left", color: "#8a8074", borderBottom: "1px solid #e4dfd6" }}>
-              {["Date", "Supplier", "Invoice #", "PO", "Brand", "Category", "Net", "VAT", "Gross", "Status", ""].map((h) => (
+              {["Date", "Supplier", "Invoice #", "PO", "Brand", "Category", "Net", "VAT", "Other", "Gross", "Status", ""].map((h) => (
                 <th key={h} style={{ padding: "8px 10px", fontWeight: 600 }}>{h}</th>
               ))}
             </tr>
@@ -154,7 +146,7 @@ export default function BudgetInvoiceLog({ brands, refreshKey, onChanged, initia
           <tbody>
             {filtered.map((r) => editingId === r.id ? (
               <tr key={r.id} style={{ background: "#faf8f3" }}>
-                <td colSpan={11} style={{ padding: 10 }}>
+                <td colSpan={12} style={{ padding: 10 }}>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
                     <input type="date" value={editForm.invoice_date} onChange={(e) => editSet("invoice_date", e.target.value)} style={selectStyle} />
                     <input value={editForm.supplier || ""} onChange={(e) => editSet("supplier", e.target.value)} placeholder="Supplier" style={selectStyle} />
@@ -166,7 +158,10 @@ export default function BudgetInvoiceLog({ brands, refreshKey, onChanged, initia
                     <select value={editForm.status} onChange={(e) => editSet("status", e.target.value)} style={selectStyle}>
                       {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
                     </select>
-                    <input type="number" step="0.01" value={editForm.net} onChange={(e) => editSet("net", e.target.value)} style={{ ...selectStyle, width: 90 }} />
+                    <input type="number" step="0.01" title="Net" placeholder="Net" value={editForm.net} onChange={(e) => editSet("net", e.target.value)} style={{ ...selectStyle, width: 90 }} />
+                    <input type="number" step="0.01" title="Other charges" placeholder="Other" value={editForm.other_charge || ""} onChange={(e) => editSet("other_charge", e.target.value)} style={{ ...selectStyle, width: 90 }} />
+                    <input type="number" step="0.01" title="Gross" placeholder="Gross" value={editForm.gross} onChange={(e) => editSet("gross", e.target.value)} style={{ ...selectStyle, width: 90 }} />
+                    <span style={{ fontSize: 13, color: "#8a8074" }}>VAT: {fmtEUR(deriveVat(editForm.net, editForm.gross, editForm.other_charge))}</span>
                     <button onClick={saveEdit} style={{ background: navy[900], color: "#fff", border: "none", borderRadius: 6, padding: "8px 10px", cursor: "pointer" }}><Check size={14} /></button>
                     <button onClick={() => setEditingId(null)} style={{ background: "#fff", border: "1px solid #d8d8d8", borderRadius: 6, padding: "8px 10px", cursor: "pointer" }}><X size={14} /></button>
                   </div>
@@ -182,6 +177,7 @@ export default function BudgetInvoiceLog({ brands, refreshKey, onChanged, initia
                 <td style={{ padding: "8px 10px" }}>{r.category || "—"}</td>
                 <td style={{ padding: "8px 10px" }}>{fmtEUR(r.net)}</td>
                 <td style={{ padding: "8px 10px" }}>{fmtEUR(r.vat)}</td>
+                <td style={{ padding: "8px 10px" }}>{r.other_charge ? fmtEUR(r.other_charge) : "—"}</td>
                 <td style={{ padding: "8px 10px", fontWeight: 600 }}>{fmtEUR(r.gross)}</td>
                 <td style={{ padding: "8px 10px" }}>{r.status}</td>
                 <td style={{ padding: "8px 10px", whiteSpace: "nowrap" }}>
@@ -197,6 +193,7 @@ export default function BudgetInvoiceLog({ brands, refreshKey, onChanged, initia
               <td colSpan={6} style={{ padding: "10px" }}>Totals</td>
               <td style={{ padding: "10px" }}>{fmtEUR(totals.net)}</td>
               <td style={{ padding: "10px" }}>{fmtEUR(totals.vat)}</td>
+              <td style={{ padding: "10px" }}>{fmtEUR(totals.other)}</td>
               <td style={{ padding: "10px" }}>{fmtEUR(totals.gross)}</td>
               <td colSpan={2} />
             </tr>

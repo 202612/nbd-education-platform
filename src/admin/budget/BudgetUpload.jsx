@@ -2,13 +2,13 @@ import React, { useRef, useState } from "react";
 import { Loader2, Upload as UploadIcon, Check, X } from "lucide-react";
 import { supabase } from "../../lib/supabaseClient.js";
 import { navy } from "../../lib/ui.jsx";
-import { CATEGORIES, VAT_TREATMENTS, STATUSES, recomputeFromNet, recomputeFromGross } from "./shared.js";
+import { CATEGORIES, STATUSES, deriveVat } from "./shared.js";
 
 const BLANK = {
   supplier: "", invoice_no: "", invoice_date: "", po_number: "",
   brand_id: "", category: CATEGORIES[0], description: "",
-  type: "Spend", vat_treatment: "Excl. VAT", status: "Received",
-  net: "", vat: "", gross: "",
+  type: "Spend", status: "Received",
+  net: "", other_charge: "", gross: "",
 };
 
 function fileToBase64(file) {
@@ -27,7 +27,6 @@ function fileToBase64(file) {
 // leaves the form blank for manual entry, same as before this existed.
 export default function BudgetUpload({ brands, onSaved }) {
   const [file, setFile] = useState(null);
-  const [vatRate, setVatRate] = useState(23);
   const [form, setForm] = useState(BLANK);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -35,11 +34,6 @@ export default function BudgetUpload({ brands, onSaved }) {
   const [reading, setReading] = useState(false);
   const [readError, setReadError] = useState("");
   const abortRef = useRef(null);
-
-  React.useEffect(() => {
-    supabase.from("budget_settings").select("vat_rate").single()
-      .then(({ data }) => { if (data) setVatRate(Number(data.vat_rate)); });
-  }, []);
 
   async function handleFileSelect(selectedFile) {
     setFile(selectedFile);
@@ -79,7 +73,7 @@ export default function BudgetUpload({ brands, onSaved }) {
         category: CATEGORIES.includes(result.category) ? result.category : f.category,
         description: result.description || f.description,
         net: result.net ?? f.net,
-        vat: result.vat ?? f.vat,
+        other_charge: result.otherCharge ?? f.other_charge,
         gross: result.gross ?? f.gross,
       }));
     } catch (err) {
@@ -99,19 +93,7 @@ export default function BudgetUpload({ brands, onSaved }) {
     setForm((f) => ({ ...f, [field]: value }));
   }
 
-  function onNetChange(value) {
-    const r = recomputeFromNet(value, vatRate, form.vat_treatment);
-    setForm((f) => ({ ...f, net: value, vat: r.vat, gross: r.gross }));
-  }
-  function onGrossChange(value) {
-    const r = recomputeFromGross(value, vatRate, form.vat_treatment);
-    setForm((f) => ({ ...f, net: r.net, vat: r.vat, gross: value }));
-  }
-  function onTreatmentChange(treatment) {
-    const r = recomputeFromNet(form.net || 0, vatRate, treatment);
-    setForm((f) => ({ ...f, vat_treatment: treatment, vat: r.vat, gross: r.gross }));
-  }
-
+  const vat = deriveVat(form.net, form.gross, form.other_charge);
   const missingPo = !form.po_number.trim();
   const missingBrand = !form.brand_id;
 
@@ -133,10 +115,10 @@ export default function BudgetUpload({ brands, onSaved }) {
       category: form.category,
       description: form.description.trim() || null,
       type: form.type,
-      vat_treatment: form.vat_treatment,
       status: form.status,
       net: Number(form.net) || 0,
-      vat: Number(form.vat) || 0,
+      vat,
+      other_charge: Number(form.other_charge) || 0,
       gross: Number(form.gross) || 0,
     }).select().single();
 
@@ -236,23 +218,20 @@ export default function BudgetUpload({ brands, onSaved }) {
           <input style={inputStyle} value={form.description} onChange={(e) => set("description", e.target.value)} />
         </div>
         <div>
-          <label style={labelStyle}>VAT treatment</label>
-          <select style={inputStyle} value={form.vat_treatment} onChange={(e) => onTreatmentChange(e.target.value)}>
-            {VAT_TREATMENTS.map((v) => <option key={v} value={v}>{v}</option>)}
-          </select>
-        </div>
-        <div />
-        <div>
           <label style={labelStyle}>Net</label>
-          <input type="number" step="0.01" style={inputStyle} value={form.net} onChange={(e) => onNetChange(e.target.value)} disabled={form.vat_treatment === "Incl. VAT"} />
+          <input type="number" step="0.01" style={inputStyle} value={form.net} onChange={(e) => set("net", e.target.value)} />
         </div>
         <div>
-          <label style={labelStyle}>VAT</label>
-          <input type="number" step="0.01" style={{ ...inputStyle, background: "#f8f8f8" }} value={form.vat} readOnly />
+          <label style={labelStyle}>Other charges <span style={{ fontWeight: 400, color: "#a39a8d" }}>(city tax, etc.)</span></label>
+          <input type="number" step="0.01" style={inputStyle} value={form.other_charge} onChange={(e) => set("other_charge", e.target.value)} />
         </div>
         <div>
-          <label style={labelStyle}>Gross</label>
-          <input type="number" step="0.01" style={inputStyle} value={form.gross} onChange={(e) => onGrossChange(e.target.value)} disabled={form.vat_treatment !== "Incl. VAT"} />
+          <label style={labelStyle}>Gross <span style={{ fontWeight: 400, color: "#a39a8d" }}>(total actually paid)</span></label>
+          <input type="number" step="0.01" style={inputStyle} value={form.gross} onChange={(e) => set("gross", e.target.value)} />
+        </div>
+        <div>
+          <label style={labelStyle}>VAT <span style={{ fontWeight: 400, color: "#a39a8d" }}>(worked out automatically)</span></label>
+          <input type="number" step="0.01" style={{ ...inputStyle, background: "#f8f8f8" }} value={vat} readOnly />
         </div>
       </div>
 

@@ -57,7 +57,7 @@ Deno.serve(async (req) => {
     : { type: "image", source: { type: "base64", media_type: mimeType, data: fileBase64 } };
 
   const instructions = `You are reading a supplier invoice for a hair/beauty distributor's education budget. Return ONLY valid JSON, no markdown fences, no commentary, matching exactly this shape:
-{"supplier":"","invoiceNo":"","date":"YYYY-MM-DD","po":"","brand":"","category":"","description":"","net":0,"vat":0,"gross":0}
+{"supplier":"","invoiceNo":"","date":"YYYY-MM-DD","po":"","brand":"","category":"","description":"","net":0,"otherCharge":0,"vat":0,"gross":0}
 
 Rules:
 - "brand": pick the closest match from this exact list, written exactly as shown, or "" if none fit: ${JSON.stringify(brandNames)}
@@ -65,9 +65,12 @@ Rules:
 - "po": fill in only if the invoice itself shows a PO number, order number, or "your ref" — leave "" otherwise, never guess one.
 - "date": the invoice date, as YYYY-MM-DD. If you can't find one, use "".
 - Amounts are plain numbers in euro (no currency symbols, no commas).
-- If only a VAT-inclusive total is shown with no separate net figure: net = gross / 1.23, vat = gross - net.
-- If the invoice shows no VAT at all (zero-rated or exempt): vat = 0 and net = gross.
-- If you genuinely can't read a field, use "" (or 0 for amounts) rather than guessing.`;
+- Do not assume a fixed VAT rate — rates vary by country and item (e.g. a hotel abroad may charge 10% rather than 23%). Work VAT out from what the invoice itself actually shows.
+- "otherCharge": any additional charge on the invoice that is NOT VAT — city tax, tourist tax, local/municipal fees, service charges, etc. Sum these separately here. Leave as 0 if there are none.
+- "net": the core amount before VAT and before otherCharge.
+- "gross": the final total actually charged, i.e. net + vat + otherCharge.
+- "vat": the actual VAT amount shown. If only a VAT-inclusive total is given with no separate net/VAT breakdown and no way to tell the rate, do your best estimate from what's visible rather than leaving it blank.
+- If you genuinely can't read a field, use "" (or 0 for amounts) rather than guessing wildly.`;
 
   const anthropicRes = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",

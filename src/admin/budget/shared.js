@@ -7,7 +7,6 @@ export const CATEGORIES = [
   "Models", "Catering", "Marketing & print", "Equipment", "Fuel / Petrol", "Other",
 ];
 
-export const VAT_TREATMENTS = ["Excl. VAT", "Incl. VAT", "No VAT"];
 export const STATUSES = ["Received", "Approved", "Paid"];
 export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -20,30 +19,25 @@ export function fmtDate(iso) {
   return new Date(iso).toLocaleDateString("en-IE", { day: "2-digit", month: "short", year: "numeric" });
 }
 
-// Two-way net/VAT/gross recompute, shared by the Upload form and the Invoice
-// log's inline edit — matches the brief: changing net recalculates VAT and
-// gross; changing gross recalculates net and VAT. "No VAT" always zeroes VAT.
-export function recomputeFromNet(net, vatRate, treatment) {
+// VAT is always the derived remainder, never picked from a fixed company
+// rate — a real invoice (a hotel abroad, say) can carry a VAT rate that
+// doesn't match the company default, plus a separate non-VAT charge like
+// city tax. Net, gross, and any other (non-VAT) charges are what actually
+// get typed in; VAT = gross - net - otherCharge falls out automatically.
+export function deriveVat(net, gross, otherCharge) {
   const n = Number(net) || 0;
-  if (treatment === "No VAT") return { net: n, vat: 0, gross: n };
-  const vat = Math.round(n * (vatRate / 100) * 100) / 100;
-  return { net: n, vat, gross: Math.round((n + vat) * 100) / 100 };
-}
-
-export function recomputeFromGross(gross, vatRate, treatment) {
   const g = Number(gross) || 0;
-  if (treatment === "No VAT") return { net: g, vat: 0, gross: g };
-  const net = Math.round((g / (1 + vatRate / 100)) * 100) / 100;
-  return { net, vat: Math.round((g - net) * 100) / 100, gross: g };
+  const o = Number(otherCharge) || 0;
+  return Math.round((g - n - o) * 100) / 100;
 }
 
 export function toCsv(rows, brandsById) {
-  const head = ["Date", "Supplier", "Invoice No", "PO", "Brand", "Category", "Description", "Type", "Net", "VAT", "Gross", "Status"];
+  const head = ["Date", "Supplier", "Invoice No", "PO", "Brand", "Category", "Description", "Type", "Net", "VAT", "Other charge", "Gross", "Status"];
   const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const lines = rows.map((r) => [
     fmtDate(r.invoice_date), r.supplier, r.invoice_no, r.po_number,
     brandsById[r.brand_id]?.name || "—", r.category, r.description, r.type,
-    r.net, r.vat, r.gross, r.status,
+    r.net, r.vat, r.other_charge, r.gross, r.status,
   ].map(esc).join(","));
   return [head.map(esc).join(","), ...lines].join("\r\n");
 }
